@@ -45,6 +45,7 @@ export async function onRequestPost({ request, env }) {
     custom: Array.isArray(data.custom) ? data.custom : [],
     overrides: data.overrides && typeof data.overrides === 'object' ? data.overrides : {},
     hidden: Array.isArray(data.hidden) ? data.hidden : [],
+    coupons: data.coupons && typeof data.coupons === 'object' && !Array.isArray(data.coupons) ? data.coupons : {},
   };
   await env.PRODUCTS_KV.put(KEY, JSON.stringify(clean));
   return json({ ok: true });

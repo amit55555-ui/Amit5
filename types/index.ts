@@ -96,14 +96,26 @@ export const BADGE_CONFIG: Record<string, { label: string; cls: string }> = {
   rec:  { label: '✅ מומלץ',     cls: 'bg-green-100 text-green-800 border-green-200' },
 };
 
-// Per-category coupon codes. Any product whose primary OR secondary category
-// appears here shows a coupon banner on its card. Edit the code/percent freely —
-// it updates everywhere at once. Add more categories as needed.
-export interface Coupon { code: string; percent: number; }
-export const CATEGORY_COUPONS: Partial<Record<Category, Coupon>> = {
-  tactical: { code: 'ספרטה5', percent: 5 },
+// Per-category coupon codes, managed from the admin panel and stored with the
+// catalog. Any product whose primary OR secondary category has an enabled
+// coupon shows a coupon banner on its card.
+export interface Coupon { code: string; percent: number; enabled?: boolean; text?: string; }
+export type CouponMap = Partial<Record<Category, Coupon>>;
+
+// Fallback shown until the admin configures coupons on the server.
+export const DEFAULT_COUPONS: CouponMap = {
+  tactical: { code: 'ספרטה5', percent: 5, enabled: true },
 };
 
-export function couponFor(p: { cat: Category; cat2?: Category }): Coupon | null {
-  return CATEGORY_COUPONS[p.cat] || (p.cat2 ? CATEGORY_COUPONS[p.cat2] : undefined) || null;
+export function couponFor(
+  p: { cat: Category; cat2?: Category },
+  coupons: CouponMap = DEFAULT_COUPONS,
+): Coupon | null {
+  const c = coupons[p.cat] || (p.cat2 ? coupons[p.cat2] : undefined);
+  return c && c.enabled !== false && !!c.code ? c : null;
+}
+
+// The line shown in the coupon banner — a custom text if set, else auto-formatted.
+export function couponText(c: Coupon): string {
+  return (c.text && c.text.trim()) || `קוד קופון: ${c.code} — ${c.percent}% הנחה בקנייה`;
 }

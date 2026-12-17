@@ -2,9 +2,9 @@
 
 import { useState, useEffect, useRef, useMemo, Component, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
-import { Lock, LogOut, Plus, Pencil, Trash2, Save, X, ArrowRight, Star, Search, RotateCcw, FileSpreadsheet, BarChart3, Eye, Heart, MousePointerClick, Share2, Activity, Users } from 'lucide-react';
+import { Lock, LogOut, Plus, Pencil, Trash2, Save, X, ArrowRight, Star, Search, RotateCcw, FileSpreadsheet, BarChart3, Eye, Heart, MousePointerClick, Share2, Activity, Users, Ticket } from 'lucide-react';
 import { PRODUCTS } from '@/data/products';
-import { CAT_LABELS, CAT_EMOJI, type Product, type Category, type Badge } from '@/types';
+import { CAT_LABELS, CAT_EMOJI, couponText, type Product, type Category, type Badge, type CouponMap, type Coupon } from '@/types';
 import ExcelIO from '@/components/ExcelIO';
 import { getAnalytics, totalsFrom, resetAnalytics, resetServerAnalytics, fetchServerAnalytics, type AnalyticsMap } from '@/lib/analytics';
 import { fetchVisits, type VisitStats } from '@/lib/visits';
@@ -358,9 +358,11 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [overrides, setOverrides]           = useState<Record<string, Product>>({});
   const [hidden, setHidden]                 = useState<string[]>([]);
   const [view, setView]                     = useState<'list' | 'add' | 'edit'>('list');
-  const [tab, setTab]                       = useState<'products' | 'excel' | 'analytics' | 'visits'>('products');
+  const [tab, setTab]                       = useState<'products' | 'excel' | 'analytics' | 'visits' | 'coupons'>('products');
   const [analytics, setAnalytics]           = useState<AnalyticsMap>({});
   const [visits, setVisits]                 = useState<VisitStats | null>(null);
+  const [coupons, setCoupons]               = useState<CouponMap>({});
+  const [couponDraft, setCouponDraft]       = useState<CouponMap>({});
   const [analyticsSource, setAnalyticsSource] = useState<'server' | 'local'>('local');
   const [editProduct, setEditProduct]       = useState<Product | null>(null);
   const [search, setSearch]                 = useState('');
@@ -375,6 +377,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         setCustomProducts(cat.custom);
         setOverrides(cat.overrides);
         setHidden(cat.hidden);
+        setCoupons(cat.coupons || {});
       } else {
         try { const r = localStorage.getItem(LS_CUSTOM);    if (r) setCustomProducts(JSON.parse(r)); } catch { /**/ }
         try { const r = localStorage.getItem(LS_OVERRIDES); if (r) setOverrides(JSON.parse(r)); }      catch { /**/ }
@@ -412,24 +415,55 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     return () => { alive = false; clearInterval(id); };
   }, [tab]);
 
+  // Coupons tab: load the editable draft from current coupons when opened.
+  useEffect(() => {
+    if (tab === 'coupons') setCouponDraft(coupons);
+  }, [tab, coupons]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const setCouponField = (cat: Category, patch: Partial<{ code: string; percent: number; enabled: boolean; text: string }>) => {
+    setCouponDraft(d => ({
+      ...d,
+      [cat]: { code: '', percent: 5, enabled: true, ...d[cat], ...patch },
+    }));
+  };
+
+  const saveCoupons = () => {
+    const clean: CouponMap = {};
+    for (const [cat, v] of Object.entries(couponDraft)) {
+      if (v && v.code && v.code.trim()) {
+        clean[cat as Category] = {
+          code: v.code.trim(),
+          percent: Number(v.percent) || 0,
+          enabled: v.enabled !== false,
+          ...(v.text && v.text.trim() ? { text: v.text.trim() } : {}),
+        };
+      }
+    }
+    commit({ custom: customProducts, overrides, hidden, coupons: clean });
+    alert('הקופונים נשמרו ✅ (יופיעו באתר תוך ~2-3 דקות)');
+  };
+
   // Persist helpers — save to the shared server (KV) and cache locally.
   const safeSet = (key: string, value: string) => {
     try { localStorage.setItem(key, value); } catch { /* cache only, ignore quota */ }
   };
-  const pushToServer = async (next: { custom: Product[]; overrides: Record<string, Product>; hidden: string[] }) => {
+  const pushToServer = async (next: { custom: Product[]; overrides: Record<string, Product>; hidden: string[]; coupons: CouponMap }) => {
     const ok = await saveCatalog(ADMIN_PASSWORD, next);
     if (!ok) alert('⚠️ השמירה בענן נכשלה. ודא חיבור לאינטרנט ושהגדרות השרת (KV + ADMIN_PASSWORD) הוגדרו ב-Cloudflare.');
   };
-  // Single atomic commit: update all three slices, cache locally, and push the
-  // WHOLE catalog to the server exactly once. This avoids one save clobbering another.
-  const commit = (next: { custom: Product[]; overrides: Record<string, Product>; hidden: string[] }): boolean => {
-    safeSet(LS_CUSTOM, JSON.stringify(next.custom));
-    safeSet(LS_OVERRIDES, JSON.stringify(next.overrides));
-    safeSet(LS_HIDDEN, JSON.stringify(next.hidden));
-    setCustomProducts(next.custom);
-    setOverrides(next.overrides);
-    setHidden(next.hidden);
-    pushToServer(next);
+  // Single atomic commit: update all slices, cache locally, and push the WHOLE
+  // catalog to the server exactly once. Coupons default to current state unless
+  // the caller passes a new set.
+  const commit = (next: { custom: Product[]; overrides: Record<string, Product>; hidden: string[]; coupons?: CouponMap }): boolean => {
+    const full = { custom: next.custom, overrides: next.overrides, hidden: next.hidden, coupons: next.coupons ?? coupons };
+    safeSet(LS_CUSTOM, JSON.stringify(full.custom));
+    safeSet(LS_OVERRIDES, JSON.stringify(full.overrides));
+    safeSet(LS_HIDDEN, JSON.stringify(full.hidden));
+    setCustomProducts(full.custom);
+    setOverrides(full.overrides);
+    setHidden(full.hidden);
+    setCoupons(full.coupons);
+    pushToServer(full);
     return true;
   };
 
@@ -566,17 +600,17 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         </div>
 
         {/* Tab bar */}
-        <div className="flex gap-1 bg-gray-100 rounded-2xl p-1 mb-5">
+        <div className="flex gap-1 bg-gray-100 rounded-2xl p-1 mb-5 overflow-x-auto">
           <button
             onClick={() => setTab('products')}
-            className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-black transition-all
+            className={`flex-shrink-0 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-black transition-all
               ${tab === 'products' ? 'bg-white shadow text-dark' : 'text-soft hover:text-dark'}`}
           >
             📦 מוצרים
           </button>
           <button
             onClick={() => setTab('visits')}
-            className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-black transition-all
+            className={`flex-shrink-0 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-black transition-all
               ${tab === 'visits' ? 'bg-white shadow text-dark' : 'text-soft hover:text-dark'}`}
           >
             <Activity className="w-4 h-4" />
@@ -584,15 +618,23 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
           </button>
           <button
             onClick={() => setTab('analytics')}
-            className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-black transition-all
+            className={`flex-shrink-0 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-black transition-all
               ${tab === 'analytics' ? 'bg-white shadow text-dark' : 'text-soft hover:text-dark'}`}
           >
             <BarChart3 className="w-4 h-4" />
             מעורבות
           </button>
           <button
+            onClick={() => setTab('coupons')}
+            className={`flex-shrink-0 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-black transition-all
+              ${tab === 'coupons' ? 'bg-white shadow text-dark' : 'text-soft hover:text-dark'}`}
+          >
+            <Ticket className="w-4 h-4" />
+            קופונים
+          </button>
+          <button
             onClick={() => setTab('excel')}
-            className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-black transition-all
+            className={`flex-shrink-0 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-black transition-all
               ${tab === 'excel' ? 'bg-white shadow text-dark' : 'text-soft hover:text-dark'}`}
           >
             <FileSpreadsheet className="w-4 h-4" />
@@ -611,6 +653,74 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               שחזר הכל
             </button>
           </div>
+        )}
+
+        {/* Coupons tab */}
+        {tab === 'coupons' && (
+          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
+            <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 mb-4 text-xs text-amber-900 font-semibold">
+              🎟️ הגדר קוד קופון לכל קטגוריה. כל מוצר בקטגוריה (ראשית או משנית) יציג את הקופון על הכרטיס. השאר "קוד" ריק כדי לא להציג קופון באותה קטגוריה.
+            </div>
+
+            <div className="flex flex-col gap-2.5">
+              {[...CATS].sort((a, b) => (couponDraft[b]?.code ? 1 : 0) - (couponDraft[a]?.code ? 1 : 0)).map(cat => {
+                const v: Partial<Coupon> = couponDraft[cat] || {};
+                const preview = v.code && v.code.trim()
+                  ? couponText({ code: v.code.trim(), percent: Number(v.percent) || 0, enabled: true, text: v.text })
+                  : '';
+                return (
+                  <div key={cat} className="bg-white rounded-2xl p-3 border border-border flex flex-col gap-2">
+                    <div className="flex items-center justify-between">
+                      <span className="font-black text-sm text-dark">{CAT_EMOJI[cat]} {CAT_LABELS[cat]}</span>
+                      <label className="flex items-center gap-1.5 text-xs font-bold text-soft cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={v.enabled !== false}
+                          onChange={e => setCouponField(cat, { enabled: e.target.checked })}
+                          className="w-4 h-4 accent-orange"
+                        />
+                        פעיל
+                      </label>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <input
+                        value={v.code || ''}
+                        onChange={e => setCouponField(cat, { code: e.target.value })}
+                        placeholder="קוד (ספרטה5)"
+                        className="col-span-2 border-2 border-border rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-orange"
+                      />
+                      <input
+                        value={v.percent ?? ''}
+                        onChange={e => setCouponField(cat, { percent: Number(e.target.value) })}
+                        placeholder="% הנחה"
+                        inputMode="numeric"
+                        className="border-2 border-border rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-orange"
+                      />
+                    </div>
+                    <input
+                      value={v.text || ''}
+                      onChange={e => setCouponField(cat, { text: e.target.value })}
+                      placeholder="טקסט מותאם (אופציונלי) — אם ריק, ייווצר אוטומטית מהקוד והאחוז"
+                      className="border-2 border-border rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-orange"
+                    />
+                    {preview && (
+                      <div className="text-[11px] bg-gradient-to-r from-amber-100 to-orange-100 border border-amber-300 rounded-lg px-2.5 py-1.5 text-amber-900 font-black">
+                        תצוגה בכרטיס: 🎟️ {preview}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <button
+              onClick={saveCoupons}
+              className="w-full mt-4 bg-orange hover:bg-deep-orange text-white font-black py-3 rounded-xl transition-colors shadow-lg flex items-center justify-center gap-2 sticky bottom-3"
+            >
+              <Save className="w-4 h-4" />
+              שמור קופונים
+            </button>
+          </motion.div>
         )}
 
         {/* Traffic tab */}

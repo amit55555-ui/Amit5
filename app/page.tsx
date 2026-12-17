@@ -9,7 +9,7 @@ import LikedDrawer from '@/components/LikedDrawer';
 import OnboardingOverlay from '@/components/OnboardingOverlay';
 import { type SwipeCardHandle } from '@/components/SwipeCard';
 import { PRODUCTS } from '@/data/products';
-import { CAT_LABELS, CAT_EMOJI, type Category, type Product, type SwipeDirection } from '@/types';
+import { CAT_LABELS, CAT_EMOJI, DEFAULT_COUPONS, type Category, type Product, type SwipeDirection, type CouponMap } from '@/types';
 import { trackView, trackLike, getAnalytics } from '@/lib/analytics';
 import { fetchCatalog } from '@/lib/catalog';
 import { runCacheMigration } from '@/lib/cacheReset';
@@ -50,6 +50,7 @@ export default function HomePage() {
   const [toast, setToast]             = useState('');
   const [search, setSearch]           = useState('');
   const [searchOpen, setSearchOpen]   = useState(false);
+  const [coupons, setCoupons]         = useState<CouponMap>(DEFAULT_COUPONS);
   const topRef = useRef<SwipeCardHandle | null>(null);
 
   useEffect(() => {
@@ -69,6 +70,7 @@ export default function HomePage() {
         setCustomProds(cat.custom);
         setOverrides(cat.overrides);
         setHidden(cat.hidden);
+        if (cat.coupons && Object.keys(cat.coupons).length) setCoupons(cat.coupons);
         try {
           localStorage.setItem(LS_CUSTOM, JSON.stringify(cat.custom));
           localStorage.setItem(LS_OVERRIDES, JSON.stringify(cat.overrides));
@@ -311,7 +313,7 @@ export default function HomePage() {
           </motion.div>
         ) : (
           <div className="relative w-full max-w-sm h-full max-h-[520px]">
-            <CardStack products={remaining} onSwipe={handleSwipe} topRef={topRef} />
+            <CardStack products={remaining} onSwipe={handleSwipe} topRef={topRef} coupons={coupons} />
           </div>
         )}
       </div>
@@ -347,6 +349,7 @@ export default function HomePage() {
         likedIds={liked}
         customProducts={customProds}
         overrides={overrides}
+        coupons={coupons}
       />
     </div>
   );

@@ -2,15 +2,16 @@
 
 import { useRef, type RefObject } from 'react';
 import { SwipeCard, type SwipeCardHandle } from './SwipeCard';
-import type { Product, SwipeDirection } from '@/types';
+import type { Product, SwipeDirection, CouponMap } from '@/types';
 
 interface Props {
   products: Product[];
   onSwipe: (dir: SwipeDirection) => void;
   topRef: RefObject<SwipeCardHandle | null>;
+  coupons?: CouponMap;
 }
 
-export default function CardStack({ products, onSwipe, topRef }: Props) {
+export default function CardStack({ products, onSwipe, topRef, coupons }: Props) {
   const visible = products.slice(0, 3);
 
   if (visible.length === 0) return null;
@@ -35,6 +36,7 @@ export default function CardStack({ products, onSwipe, topRef }: Props) {
               product={product}
               isTop={isTop}
               onSwipe={onSwipe}
+              coupons={coupons}
             />
           </div>
         );

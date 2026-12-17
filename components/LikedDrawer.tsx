@@ -3,7 +3,7 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, ShoppingCart, Heart, Share2 } from 'lucide-react';
 import { PRODUCTS } from '@/data/products';
-import { CAT_EMOJI, CAT_LABELS, couponFor, type Product } from '@/types';
+import { CAT_EMOJI, CAT_LABELS, couponFor, couponText, type Product, type CouponMap } from '@/types';
 import { shareProduct, shareList } from '@/lib/share';
 import { trackClick, trackShare } from '@/lib/analytics';
 
@@ -13,9 +13,10 @@ interface Props {
   likedIds: string[];
   customProducts: Product[];
   overrides?: Record<string, Product>;
+  coupons?: CouponMap;
 }
 
-export default function LikedDrawer({ open, onClose, likedIds, customProducts, overrides = {} }: Props) {
+export default function LikedDrawer({ open, onClose, likedIds, customProducts, overrides = {}, coupons }: Props) {
   const allProducts = [
     ...PRODUCTS.map(p => overrides[p.id] ?? p),
     ...customProducts,
@@ -91,7 +92,7 @@ export default function LikedDrawer({ open, onClose, likedIds, customProducts, o
               ) : (
                 <div className="flex flex-col gap-3 pb-4">
                   {[...liked].reverse().map(product => (
-                    <LikedItem key={product.id} product={product} />
+                    <LikedItem key={product.id} product={product} coupons={coupons} />
                   ))}
                 </div>
               )}
@@ -103,11 +104,11 @@ export default function LikedDrawer({ open, onClose, likedIds, customProducts, o
   );
 }
 
-function LikedItem({ product }: { product: Product }) {
+function LikedItem({ product, coupons }: { product: Product; coupons?: CouponMap }) {
   const discount = product.price && product.orig && parseFloat(product.orig) > parseFloat(product.price)
     ? Math.round((1 - parseFloat(product.price) / parseFloat(product.orig)) * 100)
     : null;
-  const coupon = couponFor(product);
+  const coupon = couponFor(product, coupons);
 
   return (
     <motion.div
@@ -137,7 +138,7 @@ function LikedItem({ product }: { product: Product }) {
         </div>
         {coupon && (
           <div className="mt-1 text-[11px] font-black text-amber-900">
-            🎟️ קוד: <span className="bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded">{coupon.code}</span> ל-{coupon.percent}% הנחה
+            🎟️ {couponText(coupon)}
           </div>
         )}
       </div>

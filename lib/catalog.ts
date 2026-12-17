@@ -1,12 +1,13 @@
-import type { Product } from '@/types';
+import type { Product, CouponMap } from '@/types';
 
 export interface Catalog {
   custom: Product[];
   overrides: Record<string, Product>;
   hidden: string[];
+  coupons: CouponMap;
 }
 
-export const EMPTY_CATALOG: Catalog = { custom: [], overrides: {}, hidden: [] };
+export const EMPTY_CATALOG: Catalog = { custom: [], overrides: {}, hidden: [], coupons: {} };
 
 // Fetch the shared catalog from the server (Cloudflare KV via Pages Function).
 // Returns null on any failure so callers can fall back to local data.
@@ -19,6 +20,7 @@ export async function fetchCatalog(): Promise<Catalog | null> {
       custom: Array.isArray(data.custom) ? data.custom : [],
       overrides: data.overrides && typeof data.overrides === 'object' ? data.overrides : {},
       hidden: Array.isArray(data.hidden) ? data.hidden : [],
+      coupons: data.coupons && typeof data.coupons === 'object' && !Array.isArray(data.coupons) ? data.coupons : {},
     };
   } catch {
     return null;
