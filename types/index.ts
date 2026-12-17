@@ -95,3 +95,15 @@ export const BADGE_CONFIG: Record<string, { label: string; cls: string }> = {
   top:  { label: '⭐ הכי נמכר',  cls: 'bg-purple-100 text-purple-800 border-purple-200' },
   rec:  { label: '✅ מומלץ',     cls: 'bg-green-100 text-green-800 border-green-200' },
 };
+
+// Per-category coupon codes. Any product whose primary OR secondary category
+// appears here shows a coupon banner on its card. Edit the code/percent freely —
+// it updates everywhere at once. Add more categories as needed.
+export interface Coupon { code: string; percent: number; }
+export const CATEGORY_COUPONS: Partial<Record<Category, Coupon>> = {
+  tactical: { code: 'ספרטה5', percent: 5 },
+};
+
+export function couponFor(p: { cat: Category; cat2?: Category }): Coupon | null {
+  return CATEGORY_COUPONS[p.cat] || (p.cat2 ? CATEGORY_COUPONS[p.cat2] : undefined) || null;
+}

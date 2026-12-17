@@ -3,7 +3,7 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, ShoppingCart, Heart, Share2 } from 'lucide-react';
 import { PRODUCTS } from '@/data/products';
-import { CAT_EMOJI, CAT_LABELS, type Product } from '@/types';
+import { CAT_EMOJI, CAT_LABELS, couponFor, type Product } from '@/types';
 import { shareProduct, shareList } from '@/lib/share';
 import { trackClick, trackShare } from '@/lib/analytics';
 
@@ -107,6 +107,7 @@ function LikedItem({ product }: { product: Product }) {
   const discount = product.price && product.orig && parseFloat(product.orig) > parseFloat(product.price)
     ? Math.round((1 - parseFloat(product.price) / parseFloat(product.orig)) * 100)
     : null;
+  const coupon = couponFor(product);
 
   return (
     <motion.div
@@ -134,6 +135,11 @@ function LikedItem({ product }: { product: Product }) {
             </span>
           )}
         </div>
+        {coupon && (
+          <div className="mt-1 text-[11px] font-black text-amber-900">
+            🎟️ קוד: <span className="bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded">{coupon.code}</span> ל-{coupon.percent}% הנחה
+          </div>
+        )}
       </div>
 
       <div className="flex-shrink-0 flex flex-col gap-1.5">
