@@ -20,6 +20,7 @@ const COLUMNS = [
   { key: 'badge', heb: 'תגית',                  hint: 'sale | new | top | rec | ריק' },
   { key: 'stars', heb: 'דירוג (1-5)',            hint: 'מספר בין 1 ל-5' },
   { key: 'emoji', heb: 'אימוג׳י',               hint: 'אופציונלי, למשל: 🏠' },
+  { key: 'coupon', heb: 'שורת קופון',           hint: 'אופציונלי – טקסט קופון למוצר זה' },
 ];
 
 /* ── Helpers ── */
@@ -90,6 +91,7 @@ export default function ExcelIO({ customProducts, overrides, onImport }: Props) 
       'תגית':               p.badge ?? '',
       'דירוג (1-5)':        p.stars,
       'אימוג׳י':            p.emoji ?? '',
+      'שורת קופון':         p.coupon ?? '',
     }));
 
     const wb = XLSX.utils.book_new();
@@ -107,6 +109,7 @@ export default function ExcelIO({ customProducts, overrides, onImport }: Props) 
       { wch: 10 }, // badge
       { wch: 12 }, // stars
       { wch: 10 }, // emoji
+      { wch: 24 }, // coupon
     ];
 
     // RTL + freeze header row
@@ -127,6 +130,7 @@ export default function ExcelIO({ customProducts, overrides, onImport }: Props) 
       ['תגית',          'תגית צבעונית שתוצג על הכרטיס',              'sale | new | top | rec | ריק'],
       ['דירוג (1-5)',   'כוכבים 1 עד 5',                              '1 / 2 / 3 / 4 / 5'],
       ['אימוג׳י',       'אימוג׳י שיוצג כרקע כשאין תמונה',             '🏠 🧸 ⚡ ...'],
+      ['שורת קופון',    'טקסט קופון שיוצג על המוצר (אופציונלי)',      'קוד קופון ...'],
     ];
     const wsInfo = XLSX.utils.aoa_to_sheet(infoRows);
     wsInfo['!cols'] = [{ wch: 20 }, { wch: 40 }, { wch: 50 }];
@@ -148,11 +152,12 @@ export default function ExcelIO({ customProducts, overrides, onImport }: Props) 
       'תגית':               'sale',
       'דירוג (1-5)':        5,
       'אימוג׳י':            '💡',
+      'שורת קופון':         '',
     }];
 
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.json_to_sheet(sample, { header: COLUMNS.map(c => c.heb) });
-    ws['!cols'] = [{ wch: 35 },{ wch: 50 },{ wch: 20 },{ wch: 18 },{ wch: 12 },{ wch: 15 },{ wch: 45 },{ wch: 10 },{ wch: 12 },{ wch: 10 }];
+    ws['!cols'] = [{ wch: 35 },{ wch: 50 },{ wch: 20 },{ wch: 18 },{ wch: 12 },{ wch: 15 },{ wch: 45 },{ wch: 10 },{ wch: 12 },{ wch: 10 },{ wch: 24 }];
     ws['!sheetView'] = { rightToLeft: true };
     XLSX.utils.book_append_sheet(wb, ws, 'מוצרים');
 
@@ -168,6 +173,7 @@ export default function ExcelIO({ customProducts, overrides, onImport }: Props) 
       ['תגית',          'תגית צבעונית',                          'sale | new | top | rec | (ריק = ללא תגית)'],
       ['דירוג (1-5)',   'כוכבים',                                '1 / 2 / 3 / 4 / 5'],
       ['אימוג׳י',       'אופציונלי',                             '🏠 🧸 ⚡ 📱 ...'],
+      ['שורת קופון',    'טקסט קופון למוצר (אופציונלי)',           'קוד קופון ...'],
     ];
     const wsInfo = XLSX.utils.aoa_to_sheet(infoRows);
     wsInfo['!cols'] = [{ wch: 20 },{ wch: 38 },{ wch: 50 }];
@@ -213,6 +219,7 @@ export default function ExcelIO({ customProducts, overrides, onImport }: Props) 
             badge:     normalizeBadge(String(row['תגית'] ?? row['badge'] ?? '')),
             stars:     normalizeStars(row['דירוג (1-5)'] ?? row['stars'] ?? 5),
             emoji:     String(row['אימוג׳י']        ?? row['emoji'] ?? '').trim() || undefined,
+            coupon:    String(row['שורת קופון']      ?? row['coupon'] ?? '').trim() || undefined,
             mediaData: null,
             mediaType: null,
           };

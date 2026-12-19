@@ -3,7 +3,7 @@
 import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
 import { motion, useMotionValue, useTransform, animate, type PanInfo } from 'framer-motion';
 import { Volume2, VolumeX, Share2 } from 'lucide-react';
-import { CAT_BG, CAT_EMOJI, CAT_LABELS, BADGE_CONFIG, couponFor, couponText, type Product, type SwipeDirection, type CouponMap } from '@/types';
+import { CAT_BG, CAT_EMOJI, CAT_LABELS, BADGE_CONFIG, couponLineFor, type Product, type SwipeDirection, type CouponMap } from '@/types';
 import { shareProduct } from '@/lib/share';
 import { trackClick, trackShare } from '@/lib/analytics';
 import { isYouTube, youTubeEmbed } from '@/lib/media';
@@ -73,7 +73,7 @@ export const SwipeCard = forwardRef<SwipeCardHandle, Props>(function SwipeCard(
   };
 
   const badge = product.badge ? BADGE_CONFIG[product.badge] : null;
-  const coupon = couponFor(product, coupons);
+  const coupon = couponLineFor(product, coupons);
   const bg = CAT_BG[product.cat];
   const emoji = product.emoji || CAT_EMOJI[product.cat];
   const discount = product.price && product.orig && parseFloat(product.orig) > parseFloat(product.price)
@@ -243,7 +243,7 @@ export const SwipeCard = forwardRef<SwipeCardHandle, Props>(function SwipeCard(
           {coupon && (
             <div className="mt-2 flex items-center gap-2 rounded-xl px-3 py-2 bg-gradient-to-r from-amber-100 to-orange-100 border border-amber-300">
               <span className="text-base leading-none">🎟️</span>
-              <span className="text-xs font-black text-amber-900 leading-tight">{couponText(coupon)}</span>
+              <span className="text-xs font-black text-amber-900 leading-tight">{coupon}</span>
             </div>
           )}
         </div>

@@ -3,7 +3,7 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, ShoppingCart, Heart, Share2 } from 'lucide-react';
 import { PRODUCTS } from '@/data/products';
-import { CAT_EMOJI, CAT_LABELS, couponFor, couponText, type Product, type CouponMap } from '@/types';
+import { CAT_EMOJI, CAT_LABELS, couponLineFor, type Product, type CouponMap } from '@/types';
 import { shareProduct, shareList } from '@/lib/share';
 import { trackClick, trackShare } from '@/lib/analytics';
 
@@ -108,7 +108,7 @@ function LikedItem({ product, coupons }: { product: Product; coupons?: CouponMap
   const discount = product.price && product.orig && parseFloat(product.orig) > parseFloat(product.price)
     ? Math.round((1 - parseFloat(product.price) / parseFloat(product.orig)) * 100)
     : null;
-  const coupon = couponFor(product, coupons);
+  const coupon = couponLineFor(product, coupons);
 
   return (
     <motion.div
@@ -138,7 +138,7 @@ function LikedItem({ product, coupons }: { product: Product; coupons?: CouponMap
         </div>
         {coupon && (
           <div className="mt-1 text-[11px] font-black text-amber-900">
-            🎟️ {couponText(coupon)}
+            🎟️ {coupon}
           </div>
         )}
       </div>

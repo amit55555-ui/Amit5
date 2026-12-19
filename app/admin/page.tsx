@@ -286,6 +286,17 @@ function ProductForm({
       </div>
 
       <div>
+        <label className="text-xs font-black text-soft mb-1.5 block">🎟️ שורת קופון למוצר זה (אופציונלי)</label>
+        <input
+          value={form.coupon || ''}
+          onChange={e => field('coupon', e.target.value)}
+          className="w-full border-2 border-amber-300 bg-amber-50/40 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-amber-500"
+          placeholder="למשל: קוד קופון ספרטה5 ל-5% הנחה"
+        />
+        <p className="text-[11px] text-soft mt-1">אם ריק — לא יוצג כלום (אלא אם לקטגוריה יש קופון). אם מלא — הטקסט הזה יוצג על המוצר הזה בלבד.</p>
+      </div>
+
+      <div>
         <label className="text-xs font-black text-soft mb-1.5 block">📸 תמונה / סרטון</label>
 
         {/* Primary: upload to cloud (R2) — works for videos, no external service */}
@@ -392,6 +403,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [coupons, setCoupons]               = useState<CouponMap>({});
   const [couponDraft, setCouponDraft]       = useState<CouponMap>({});
   const [analyticsSource, setAnalyticsSource] = useState<'server' | 'local'>('local');
+  const [sortKey, setSortKey]               = useState<'name' | 'views' | 'likes' | 'clicks' | 'shares'>('clicks');
+  const [sortDir, setSortDir]               = useState<'asc' | 'desc'>('desc');
   const [editProduct, setEditProduct]       = useState<Product | null>(null);
   const [search, setSearch]                 = useState('');
   const [catFilter, setCatFilter]           = useState<Category | 'all'>('all');
@@ -813,10 +826,16 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
           const totals = totalsFrom(analytics);
           const rows = allProducts
             .map(p => ({ product: p, stat: analytics[p.id] || { views: 0, likes: 0, clicks: 0, shares: 0 } }))
-            .sort((a, b) =>
-              (b.stat.likes + b.stat.clicks + b.stat.shares) -
-              (a.stat.likes + a.stat.clicks + a.stat.shares)
-            );
+            .sort((a, b) => {
+              const dir = sortDir === 'asc' ? 1 : -1;
+              if (sortKey === 'name') return a.product.name.localeCompare(b.product.name, 'he') * dir;
+              return (a.stat[sortKey] - b.stat[sortKey]) * dir;
+            });
+          const toggleSort = (k: 'name' | 'views' | 'likes' | 'clicks' | 'shares') => {
+            if (k === sortKey) setSortDir(d => (d === 'desc' ? 'asc' : 'desc'));
+            else { setSortKey(k); setSortDir('desc'); }
+          };
+          const arrow = (k: string) => sortKey === k ? (sortDir === 'desc' ? ' ▼' : ' ▲') : '';
           const ctr = totals.views > 0 ? Math.round((totals.clicks / totals.views) * 100) : 0;
           return (
             <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
@@ -859,11 +878,11 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               {/* Per-product table */}
               <div className="bg-white rounded-2xl border border-border shadow-sm overflow-hidden">
                 <div className="flex items-center gap-2 px-4 py-2.5 bg-gray-50 border-b border-border text-[11px] font-black text-soft">
-                  <span className="flex-1">מוצר</span>
-                  <span className="w-12 text-center" title="צפיות"><Eye className="w-3.5 h-3.5 inline" /></span>
-                  <span className="w-12 text-center" title="לייקים"><Heart className="w-3.5 h-3.5 inline" /></span>
-                  <span className="w-12 text-center" title="הקלקות"><MousePointerClick className="w-3.5 h-3.5 inline" /></span>
-                  <span className="w-12 text-center" title="שיתופים"><Share2 className="w-3.5 h-3.5 inline" /></span>
+                  <button onClick={() => toggleSort('name')} className={`flex-1 text-right hover:text-dark transition-colors ${sortKey === 'name' ? 'text-orange' : ''}`}>מוצר{arrow('name')}</button>
+                  <button onClick={() => toggleSort('views')} className={`w-12 text-center hover:text-dark transition-colors ${sortKey === 'views' ? 'text-orange' : ''}`} title="צפיות"><Eye className="w-3.5 h-3.5 inline" />{arrow('views')}</button>
+                  <button onClick={() => toggleSort('likes')} className={`w-12 text-center hover:text-dark transition-colors ${sortKey === 'likes' ? 'text-orange' : ''}`} title="לייקים"><Heart className="w-3.5 h-3.5 inline" />{arrow('likes')}</button>
+                  <button onClick={() => toggleSort('clicks')} className={`w-12 text-center hover:text-dark transition-colors ${sortKey === 'clicks' ? 'text-orange' : ''}`} title="הקלקות"><MousePointerClick className="w-3.5 h-3.5 inline" />{arrow('clicks')}</button>
+                  <button onClick={() => toggleSort('shares')} className={`w-12 text-center hover:text-dark transition-colors ${sortKey === 'shares' ? 'text-orange' : ''}`} title="שיתופים"><Share2 className="w-3.5 h-3.5 inline" />{arrow('shares')}</button>
                 </div>
                 {rows.map(({ product, stat }) => (
                   <div key={product.id} className="flex items-center gap-2 px-4 py-2.5 border-b border-gray-50 last:border-0">

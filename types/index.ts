@@ -23,6 +23,7 @@ export interface Product {
   name: string;
   cat: Category;
   cat2?: Category;   // optional second category — product shows under both
+  coupon?: string;   // optional per-product coupon line (overrides category coupon)
   desc: string;
   price?: string;
   orig?: string;
@@ -118,4 +119,15 @@ export function couponFor(
 // The line shown in the coupon banner — a custom text if set, else auto-formatted.
 export function couponText(c: Coupon): string {
   return (c.text && c.text.trim()) || `קוד קופון: ${c.code} — ${c.percent}% הנחה בקנייה`;
+}
+
+// The coupon line to show for a product: its own per-product coupon line wins;
+// otherwise the category coupon (if any). Returns null when nothing should show.
+export function couponLineFor(
+  p: { cat: Category; cat2?: Category; coupon?: string },
+  coupons?: CouponMap,
+): string | null {
+  if (p.coupon && p.coupon.trim()) return p.coupon.trim();
+  const c = couponFor(p, coupons);
+  return c ? couponText(c) : null;
 }
