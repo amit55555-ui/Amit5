@@ -17,6 +17,20 @@ import { startVisitTracking } from '@/lib/visits';
 
 const CATS = Object.keys(CAT_LABELS) as Category[];
 
+// Badge desirability weights — "top sellers" and "sales" convert best.
+const BADGE_WEIGHT: Record<string, number> = { top: 40, sale: 35, rec: 20, new: 15 };
+
+// A light "strength" score for a product: discount depth + badge + rating.
+function productScore(p: Product): number {
+  let score = 0;
+  const price = parseFloat(p.price || '');
+  const orig  = parseFloat(p.orig || '');
+  if (orig > price && orig > 0) score += Math.round((1 - price / orig) * 100); // discount %
+  if (p.badge) score += BADGE_WEIGHT[p.badge] || 0;
+  score += (p.stars || 0) * 5;
+  return score;
+}
+
 // Fisher–Yates shuffle (returns a new array).
 function shuffle<T>(arr: T[]): T[] {
   const r = [...arr];
@@ -27,17 +41,32 @@ function shuffle<T>(arr: T[]): T[] {
   return r;
 }
 
+// Weighted random order: still random every visit, but stronger products (higher
+// score) tend to come earlier — a light nudge, not a fixed ranking.
+// Uses the Efraimidis–Spirakis key: key = random^(1/weight); higher weight → key
+// closer to 1 → sorted earlier.
+function weightedShuffle(list: Product[]): Product[] {
+  return list
+    .map(p => {
+      const weight = 1 + productScore(p) / 20;
+      return { p, key: Math.random() ** (1 / weight) };
+    })
+    .sort((a, b) => b.key - a.key)
+    .map(x => x.p);
+}
+
 // Build a randomized order for the default ("all", no search) stack: products are
-// grouped by category, each group shuffled, and then taken round-robin across
-// categories (in random order). This makes the first card a random product from a
-// random category every visit, and keeps consecutive cards in different categories.
+// grouped by category, each group weighted-shuffled (strong products nudged up),
+// then taken round-robin across categories (in random order). Every visit opens
+// on a (lightly favored) random product from a random category, and consecutive
+// cards stay in different categories.
 function interleaveByCategory(list: Product[]): Product[] {
   const groups = new Map<Category, Product[]>();
   for (const p of list) {
     if (!groups.has(p.cat)) groups.set(p.cat, []);
     groups.get(p.cat)!.push(p);
   }
-  const buckets = shuffle([...groups.values()].map(g => shuffle(g)));
+  const buckets = shuffle([...groups.values()].map(g => weightedShuffle(g)));
   const out: Product[] = [];
   for (let i = 0; out.length < list.length; i++) {
     let added = false;
