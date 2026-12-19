@@ -12,11 +12,23 @@ import { isVideoUrl, isYouTube, youTubeEmbed } from '@/lib/media';
 import { fetchCatalog, saveCatalog } from '@/lib/catalog';
 import { runCacheMigration } from '@/lib/cacheReset';
 
-const ADMIN_PASSWORD = 'amit2389@';
+// Admin users. Login accepts any of these (username is case-insensitive).
+// The password the user signs in with is also what authorizes server writes,
+// so every password here must be in the server functions' allow-list too.
+const ADMIN_USERS: { user: string; pass: string }[] = [
+  { user: 'amit',  pass: 'amit2389@' },
+  { user: 'Shani', pass: 'Shanithequeen5@' },
+];
 const LS_CUSTOM    = 'shuk_custom_products';
 const LS_OVERRIDES = 'shuk_overrides';   // Record<id, Product>  – edits to built-in products
 const LS_HIDDEN    = 'shuk_hidden';      // string[]             – deleted built-in product IDs
 const LS_AUTH      = 'shuk_admin_auth';
+const LS_PW        = 'shuk_admin_pw';    // the password the current admin signed in with
+
+// Password used to authorize API calls = whoever is logged in (fallback: first user).
+const authPass = () => {
+  try { return sessionStorage.getItem(LS_PW) || ADMIN_USERS[0].pass; } catch { return ADMIN_USERS[0].pass; }
+};
 
 const EMPTY: Omit<Product, 'id'> = {
   name: '', cat: 'home', desc: '', price: '', orig: '',
@@ -28,13 +40,18 @@ const CATS = Object.keys(CAT_LABELS) as Category[];
 
 /* ─── LOGIN ─── */
 function LoginScreen({ onLogin }: { onLogin: () => void }) {
+  const [user, setUser] = useState('');
   const [pw, setPw] = useState('');
   const [err, setErr] = useState(false);
   const [shake, setShake] = useState(false);
 
   const submit = () => {
-    if (pw === ADMIN_PASSWORD) {
+    const match = ADMIN_USERS.find(
+      u => u.user.toLowerCase() === user.trim().toLowerCase() && u.pass === pw,
+    );
+    if (match) {
       sessionStorage.setItem(LS_AUTH, '1');
+      sessionStorage.setItem(LS_PW, match.pass);
       onLogin();
     } else {
       setErr(true);
@@ -54,18 +71,29 @@ function LoginScreen({ onLogin }: { onLogin: () => void }) {
           <Lock className="w-8 h-8 text-orange" />
         </div>
         <h1 className="text-2xl font-black text-dark mb-1">לוח ניהול</h1>
-        <p className="text-soft text-sm mb-6">הכנס סיסמת מנהל כדי להמשיך</p>
+        <p className="text-soft text-sm mb-6">הכנס שם משתמש וסיסמה כדי להמשיך</p>
+        <input
+          type="text"
+          value={user}
+          onChange={e => { setUser(e.target.value); setErr(false); }}
+          onKeyDown={e => e.key === 'Enter' && submit()}
+          placeholder="שם משתמש"
+          autoComplete="username"
+          className={`w-full border-2 rounded-xl px-4 py-3 text-center text-lg font-bold focus:outline-none transition-colors mb-3
+            ${err ? 'border-red-400 bg-red-50' : 'border-border focus:border-orange'}`}
+          autoFocus
+        />
         <input
           type="password"
           value={pw}
           onChange={e => { setPw(e.target.value); setErr(false); }}
           onKeyDown={e => e.key === 'Enter' && submit()}
           placeholder="סיסמה"
+          autoComplete="current-password"
           className={`w-full border-2 rounded-xl px-4 py-3 text-center text-lg font-bold focus:outline-none transition-colors mb-3
             ${err ? 'border-red-400 bg-red-50' : 'border-border focus:border-orange'}`}
-          autoFocus
         />
-        {err && <p className="text-red-500 text-xs font-semibold mb-3">סיסמה שגויה, נסה שוב</p>}
+        {err && <p className="text-red-500 text-xs font-semibold mb-3">שם משתמש או סיסמה שגויים, נסה שוב</p>}
         <button
           onClick={submit}
           className="w-full bg-orange hover:bg-deep-orange text-white font-black py-3.5 rounded-xl transition-colors shadow-lg shadow-orange/25"
@@ -108,7 +136,7 @@ function ProductForm({
     try {
       const res = await fetch('/api/upload', {
         method: 'POST',
-        headers: { 'content-type': file.type || 'application/octet-stream', 'x-admin-password': ADMIN_PASSWORD },
+        headers: { 'content-type': file.type || 'application/octet-stream', 'x-admin-password': authPass() },
         body: file,
       });
       if (!res.ok) throw new Error('שגיאה ' + res.status);
@@ -390,7 +418,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   // Prefer the shared cross-device totals from the server; fall back to the
   // per-device local data if the server isn't reachable/configured.
   const loadAnalytics = async () => {
-    const server = await fetchServerAnalytics(ADMIN_PASSWORD);
+    const server = await fetchServerAnalytics(authPass());
     if (server && Object.keys(server).length > 0) {
       setAnalytics(server);
       setAnalyticsSource('server');
@@ -409,7 +437,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   useEffect(() => {
     if (tab !== 'visits') return;
     let alive = true;
-    const load = async () => { const v = await fetchVisits(ADMIN_PASSWORD); if (alive) setVisits(v); };
+    const load = async () => { const v = await fetchVisits(authPass()); if (alive) setVisits(v); };
     load();
     const id = setInterval(load, 25_000);
     return () => { alive = false; clearInterval(id); };
@@ -448,7 +476,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     try { localStorage.setItem(key, value); } catch { /* cache only, ignore quota */ }
   };
   const pushToServer = async (next: { custom: Product[]; overrides: Record<string, Product>; hidden: string[]; coupons: CouponMap }) => {
-    const ok = await saveCatalog(ADMIN_PASSWORD, next);
+    const ok = await saveCatalog(authPass(), next);
     if (!ok) alert('⚠️ השמירה בענן נכשלה. ודא חיבור לאינטרנט ושהגדרות השרת (KV + ADMIN_PASSWORD) הוגדרו ב-Cloudflare.');
   };
   // Single atomic commit: update all slices, cache locally, and push the WHOLE
@@ -819,7 +847,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                   onClick={async () => {
                     if (!confirm('לאפס את כל נתוני הסטטיסטיקה (לכל המשתמשים)?')) return;
                     resetAnalytics();
-                    await resetServerAnalytics(ADMIN_PASSWORD);
+                    await resetServerAnalytics(authPass());
                     setAnalytics({});
                   }}
                   className="text-xs bg-gray-100 hover:bg-gray-200 text-soft font-bold px-3 py-2 rounded-lg transition-colors"

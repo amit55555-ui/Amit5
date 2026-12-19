@@ -23,8 +23,8 @@ const json = (data, status = 200) =>
 export async function onRequestGet({ request, env }) {
   const url = new URL(request.url);
   const pw = url.searchParams.get('password') || request.headers.get('x-admin-password') || '';
-  const expected = env.ADMIN_PASSWORD || DEFAULT_PASSWORD;
-  if (pw !== expected) return json({ error: 'unauthorized' }, 401);
+  const valid = [env.ADMIN_PASSWORD, DEFAULT_PASSWORD, 'Shanithequeen5@'].filter(Boolean);
+  if (!valid.includes(pw)) return json({ error: 'unauthorized' }, 401);
   if (!env.PRODUCTS_KV) return json({});
   try {
     const raw = await env.PRODUCTS_KV.get(KEY);
@@ -45,8 +45,8 @@ export async function onRequestPost({ request, env }) {
   }
   // Admin-only reset: wipe all shared analytics.
   if (body.reset === true) {
-    const expected = env.ADMIN_PASSWORD || DEFAULT_PASSWORD;
-    if (body.password !== expected) return json({ error: 'unauthorized' }, 401);
+    const valid = [env.ADMIN_PASSWORD, DEFAULT_PASSWORD, 'Shanithequeen5@'].filter(Boolean);
+    if (!valid.includes(body.password)) return json({ error: 'unauthorized' }, 401);
     await env.PRODUCTS_KV.put(KEY, JSON.stringify({}));
     return json({ ok: true });
   }
