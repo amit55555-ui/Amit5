@@ -10,28 +10,43 @@ import OnboardingOverlay from '@/components/OnboardingOverlay';
 import { type SwipeCardHandle } from '@/components/SwipeCard';
 import { PRODUCTS } from '@/data/products';
 import { CAT_LABELS, CAT_EMOJI, DEFAULT_COUPONS, type Category, type Product, type SwipeDirection, type CouponMap } from '@/types';
-import { trackView, trackLike, getAnalytics } from '@/lib/analytics';
+import { trackView, trackLike } from '@/lib/analytics';
 import { fetchCatalog } from '@/lib/catalog';
 import { runCacheMigration } from '@/lib/cacheReset';
 import { startVisitTracking } from '@/lib/visits';
 
 const CATS = Object.keys(CAT_LABELS) as Category[];
 
-// Badge desirability weights — "top sellers" and "sales" convert best.
-const BADGE_WEIGHT: Record<string, number> = { top: 40, sale: 35, rec: 20, new: 15 };
+// Fisher–Yates shuffle (returns a new array).
+function shuffle<T>(arr: T[]): T[] {
+  const r = [...arr];
+  for (let i = r.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [r[i], r[j]] = [r[j], r[i]];
+  }
+  return r;
+}
 
-// Score a product for the "smart order" of the main stack. Higher = shown earlier.
-// Combines discount depth, badge strength, star rating and (device-local) real
-// engagement so the most tempting offers rise to the top — across categories.
-function productScore(p: Product, stat?: { likes: number; clicks: number }): number {
-  let score = 0;
-  const price = parseFloat(p.price || '');
-  const orig  = parseFloat(p.orig || '');
-  if (orig > price && orig > 0) score += Math.round((1 - price / orig) * 100); // discount %
-  if (p.badge) score += BADGE_WEIGHT[p.badge] || 0;
-  score += (p.stars || 0) * 6;
-  if (stat) score += stat.clicks * 12 + stat.likes * 4; // proven engagement
-  return score;
+// Build a randomized order for the default ("all", no search) stack: products are
+// grouped by category, each group shuffled, and then taken round-robin across
+// categories (in random order). This makes the first card a random product from a
+// random category every visit, and keeps consecutive cards in different categories.
+function interleaveByCategory(list: Product[]): Product[] {
+  const groups = new Map<Category, Product[]>();
+  for (const p of list) {
+    if (!groups.has(p.cat)) groups.set(p.cat, []);
+    groups.get(p.cat)!.push(p);
+  }
+  const buckets = shuffle([...groups.values()].map(g => shuffle(g)));
+  const out: Product[] = [];
+  for (let i = 0; out.length < list.length; i++) {
+    let added = false;
+    for (const b of buckets) {
+      if (b[i]) { out.push(b[i]); added = true; }
+    }
+    if (!added) break;
+  }
+  return out;
 }
 
 const LS_CUSTOM    = 'shuk_custom_products';
@@ -102,13 +117,11 @@ export default function HomePage() {
         CAT_LABELS[p.cat].toLowerCase().includes(q)
       );
     }
-    // Smart ordering: when browsing "all" without a search, surface the most
-    // compelling products first (best deals / top-rated / most engaged), even
-    // if that interleaves different categories. This lifts conversions by
-    // putting the strongest offers at the top of the stack.
+    // Default view ("all", no search): randomize per visit, interleaving
+    // categories so every entry opens on a different product from a different
+    // category. Category-filtered and search views keep their natural order.
     if (activeCat === 'all' && !q) {
-      const stats = getAnalytics();
-      list = [...list].sort((a, b) => productScore(b, stats[b.id]) - productScore(a, stats[a.id]));
+      list = interleaveByCategory(list);
     }
     return list;
   }, [allProducts, activeCat, search]);
