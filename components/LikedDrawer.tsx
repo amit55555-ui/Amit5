@@ -6,6 +6,7 @@ import { PRODUCTS } from '@/data/products';
 import { CAT_EMOJI, CAT_LABELS, couponLineFor, type Product, type CouponMap } from '@/types';
 import { shareProduct, shareList } from '@/lib/share';
 import { trackClick, trackShare } from '@/lib/analytics';
+import { mergeProduct } from '@/lib/mergeProduct';
 
 interface Props {
   open: boolean;
@@ -18,7 +19,7 @@ interface Props {
 
 export default function LikedDrawer({ open, onClose, likedIds, customProducts, overrides = {}, coupons }: Props) {
   const allProducts = [
-    ...PRODUCTS.map(p => overrides[p.id] ?? p),
+    ...PRODUCTS.map(p => mergeProduct(p, overrides[p.id])),
     ...customProducts,
   ];
   const liked = likedIds
@@ -87,7 +88,7 @@ export default function LikedDrawer({ open, onClose, likedIds, customProducts, o
                 <div className="text-center py-12">
                   <div className="text-5xl mb-3">💔</div>
                   <p className="text-soft font-semibold">עוד לא אהבת מוצרים</p>
-                  <p className="text-xs text-gray-400 mt-1">החלק ימינה על מוצר שמעניין אותך</p>
+                  <p className="text-xs text-gray-400 mt-1">החלק למעלה או לחץ על הלב כדי לשמור מוצר</p>
                 </div>
               ) : (
                 <div className="flex flex-col gap-3 pb-4">

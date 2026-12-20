@@ -6,7 +6,7 @@
 // once. Only the *cached catalog* is cleared — it is safely re-fetched from the
 // server. User favorites (shuk_liked_ids) and analytics are preserved.
 
-const CACHE_VERSION = '2026-metzion-1';
+const CACHE_VERSION = '2026-metzion-2';
 const VKEY = 'shuk_cache_v';
 
 // Cached copies of the shared catalog — safe to drop, re-fetched on load.

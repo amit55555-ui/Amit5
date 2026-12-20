@@ -1,4 +1,5 @@
 import type { Product, CouponMap } from '@/types';
+import { adminHeaders } from '@/lib/adminSession';
 
 export interface Catalog {
   custom: Product[];
@@ -28,12 +29,12 @@ export async function fetchCatalog(): Promise<Catalog | null> {
 }
 
 // Save the shared catalog to the server. Returns true on success.
-export async function saveCatalog(password: string, data: Catalog): Promise<boolean> {
+export async function saveCatalog(data: Catalog): Promise<boolean> {
   try {
     const res = await fetch('/api/products', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ password, data }),
+      headers: adminHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify({ data }),
     });
     return res.ok;
   } catch {

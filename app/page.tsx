@@ -14,6 +14,7 @@ import { trackView, trackLike } from '@/lib/analytics';
 import { fetchCatalog } from '@/lib/catalog';
 import { runCacheMigration } from '@/lib/cacheReset';
 import { startVisitTracking } from '@/lib/visits';
+import { mergeProduct } from '@/lib/mergeProduct';
 
 const CATS = Object.keys(CAT_LABELS) as Category[];
 
@@ -95,6 +96,7 @@ export default function HomePage() {
   const [search, setSearch]           = useState('');
   const [searchOpen, setSearchOpen]   = useState(false);
   const [coupons, setCoupons]         = useState<CouponMap>(DEFAULT_COUPONS);
+  const [catalogReady, setCatalogReady] = useState(false);
   const topRef = useRef<SwipeCardHandle | null>(null);
 
   useEffect(() => {
@@ -109,21 +111,28 @@ export default function HomePage() {
 
     // Load the shared catalog from the server; fall back to local cache if offline.
     (async () => {
-      const cat = await fetchCatalog();
-      if (cat) {
-        setCustomProds(cat.custom);
-        setOverrides(cat.overrides);
-        setHidden(cat.hidden);
-        if (cat.coupons && Object.keys(cat.coupons).length) setCoupons(cat.coupons);
-        try {
-          localStorage.setItem(LS_CUSTOM, JSON.stringify(cat.custom));
-          localStorage.setItem(LS_OVERRIDES, JSON.stringify(cat.overrides));
-          localStorage.setItem(LS_HIDDEN, JSON.stringify(cat.hidden));
-        } catch { /**/ }
-      } else {
-        try { const r = localStorage.getItem(LS_CUSTOM);    if (r) setCustomProds(JSON.parse(r)); } catch { /**/ }
-        try { const r = localStorage.getItem(LS_OVERRIDES); if (r) setOverrides(JSON.parse(r)); }    catch { /**/ }
-        try { const r = localStorage.getItem(LS_HIDDEN);    if (r) setHidden(JSON.parse(r)); }       catch { /**/ }
+      try {
+        const cat = await fetchCatalog();
+        if (cat) {
+          setCustomProds(cat.custom);
+          setOverrides(cat.overrides);
+          setHidden(cat.hidden);
+          if (cat.coupons && Object.keys(cat.coupons).length) setCoupons(cat.coupons);
+          try {
+            const cacheable = JSON.stringify(cat).length < 1_000_000;
+            if (cacheable) {
+              localStorage.setItem(LS_CUSTOM, JSON.stringify(cat.custom));
+              localStorage.setItem(LS_OVERRIDES, JSON.stringify(cat.overrides));
+              localStorage.setItem(LS_HIDDEN, JSON.stringify(cat.hidden));
+            }
+          } catch { /**/ }
+        } else {
+          try { const r = localStorage.getItem(LS_CUSTOM);    if (r) setCustomProds(JSON.parse(r)); } catch { /**/ }
+          try { const r = localStorage.getItem(LS_OVERRIDES); if (r) setOverrides(JSON.parse(r)); }    catch { /**/ }
+          try { const r = localStorage.getItem(LS_HIDDEN);    if (r) setHidden(JSON.parse(r)); }       catch { /**/ }
+        }
+      } finally {
+        setCatalogReady(true);
       }
     })();
   }, []);
@@ -132,13 +141,21 @@ export default function HomePage() {
   const allProducts = useMemo<Product[]>(() => {
     const builtins = PRODUCTS
       .filter(p => !hidden.includes(p.id))
-      .map(p => overrides[p.id] ?? p);
+      .map(p => mergeProduct(p, overrides[p.id]));
     return [...builtins, ...customProds];
   }, [overrides, hidden, customProds]);
 
+  const visibleCats = useMemo(() => {
+    return CATS.filter(cat => allProducts.some(p => p.cat === cat || p.cat2 === cat));
+  }, [allProducts]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    let list = activeCat === 'all' ? allProducts : allProducts.filter(p => p.cat === activeCat || p.cat2 === activeCat);
+    // Search looks across the whole catalog so a query still works after
+    // browsing a category that does not contain that product.
+    let list = (activeCat === 'all' || q)
+      ? allProducts
+      : allProducts.filter(p => p.cat === activeCat || p.cat2 === activeCat);
     if (q) {
       list = list.filter(p =>
         p.name.toLowerCase().includes(q) ||
@@ -157,6 +174,13 @@ export default function HomePage() {
 
   const remaining = filtered.slice(idx);
   const done = remaining.length === 0;
+
+  useEffect(() => {
+    if (activeCat !== 'all' && catalogReady && !visibleCats.includes(activeCat)) {
+      setActiveCat('all');
+      setIdx(0);
+    }
+  }, [activeCat, catalogReady, visibleCats]);
 
   // Track a view whenever a new product reaches the top of the stack.
   useEffect(() => {
@@ -257,7 +281,7 @@ export default function HomePage() {
             >
               🔥 הכל
             </button>
-            {CATS.map(cat => (
+            {visibleCats.map(cat => (
               <button
                 key={cat}
                 onClick={() => changeCat(cat)}
@@ -325,7 +349,12 @@ export default function HomePage() {
 
       {/* ── CARD AREA ── */}
       <div className="flex-1 flex items-center justify-center px-4 py-2 min-h-0">
-        {done ? (
+        {!catalogReady ? (
+          <div className="text-center p-8">
+            <div className="text-4xl mb-3">🛍️</div>
+            <p className="text-soft text-sm font-semibold">טוען מציאות...</p>
+          </div>
+        ) : done ? (
           <motion.div
             initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}

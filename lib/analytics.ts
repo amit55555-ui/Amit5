@@ -78,12 +78,13 @@ if (typeof window !== 'undefined') {
 }
 
 // Admin-only: wipe the shared cross-device analytics on the server.
-export async function resetServerAnalytics(password: string): Promise<boolean> {
+export async function resetServerAnalytics(): Promise<boolean> {
   try {
+    const { adminHeaders } = await import('@/lib/adminSession');
     const res = await fetch('/api/analytics', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ reset: true, password }),
+      headers: adminHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify({ reset: true }),
     });
     return res.ok;
   } catch {
@@ -92,9 +93,10 @@ export async function resetServerAnalytics(password: string): Promise<boolean> {
 }
 
 // Admin-only: fetch the aggregated cross-device analytics from the server.
-export async function fetchServerAnalytics(password: string): Promise<AnalyticsMap | null> {
+export async function fetchServerAnalytics(): Promise<AnalyticsMap | null> {
   try {
-    const res = await fetch(`/api/analytics?password=${encodeURIComponent(password)}`, { cache: 'no-store' });
+    const { adminHeaders } = await import('@/lib/adminSession');
+    const res = await fetch('/api/analytics', { cache: 'no-store', headers: adminHeaders() });
     if (!res.ok) return null;
     const data = await res.json();
     return data && typeof data === 'object' ? (data as AnalyticsMap) : {};

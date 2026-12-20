@@ -1,7 +1,7 @@
 // Cloudflare Pages Function — upload an image/video to R2, return a same-origin URL.
 // Binding required: MEDIA_BUCKET → R2 bucket "shuk-media" (declared in wrangler.toml).
 
-const DEFAULT_PASSWORD = 'amit2389@';
+import { authorize } from '../_lib/auth.js';
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
@@ -16,12 +16,7 @@ const EXT = {
 
 export async function onRequestPost({ request, env }) {
   if (!env.MEDIA_BUCKET) return json({ error: 'R2 not configured' }, 500);
-
-  const password = request.headers.get('x-admin-password');
-  const valid = [env.ADMIN_PASSWORD, DEFAULT_PASSWORD, 'Shanithequeen5@'].filter(Boolean);
-  if (!valid.includes(password)) {
-    return json({ error: 'unauthorized' }, 401);
-  }
+  if (!(await authorize(request, env))) return json({ error: 'unauthorized' }, 401);
 
   const contentType = request.headers.get('content-type') || 'application/octet-stream';
   if (!contentType.startsWith('video/') && !contentType.startsWith('image/')) {

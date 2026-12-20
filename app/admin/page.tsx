@@ -11,24 +11,12 @@ import { fetchVisits, type VisitStats } from '@/lib/visits';
 import { isVideoUrl, isYouTube, youTubeEmbed } from '@/lib/media';
 import { fetchCatalog, saveCatalog } from '@/lib/catalog';
 import { runCacheMigration } from '@/lib/cacheReset';
+import { mergeProduct, catalogHasInlineMedia } from '@/lib/mergeProduct';
+import { getAdminToken, loginAdmin, logoutAdmin, migrateInlineMedia, adminHeaders } from '@/lib/adminSession';
 
-// Admin users. Login accepts any of these (username is case-insensitive).
-// The password the user signs in with is also what authorizes server writes,
-// so every password here must be in the server functions' allow-list too.
-const ADMIN_USERS: { user: string; pass: string }[] = [
-  { user: 'amit',  pass: 'amit2389@' },
-  { user: 'Shani', pass: 'Shanithequeen5@' },
-];
 const LS_CUSTOM    = 'shuk_custom_products';
 const LS_OVERRIDES = 'shuk_overrides';   // Record<id, Product>  – edits to built-in products
 const LS_HIDDEN    = 'shuk_hidden';      // string[]             – deleted built-in product IDs
-const LS_AUTH      = 'shuk_admin_auth';
-const LS_PW        = 'shuk_admin_pw';    // the password the current admin signed in with
-
-// Password used to authorize API calls = whoever is logged in (fallback: first user).
-const authPass = () => {
-  try { return sessionStorage.getItem(LS_PW) || ADMIN_USERS[0].pass; } catch { return ADMIN_USERS[0].pass; }
-};
 
 const EMPTY: Omit<Product, 'id'> = {
   name: '', cat: 'home', desc: '', price: '', orig: '',
@@ -44,14 +32,14 @@ function LoginScreen({ onLogin }: { onLogin: () => void }) {
   const [pw, setPw] = useState('');
   const [err, setErr] = useState(false);
   const [shake, setShake] = useState(false);
+  const [busy, setBusy] = useState(false);
 
-  const submit = () => {
-    const match = ADMIN_USERS.find(
-      u => u.user.toLowerCase() === user.trim().toLowerCase() && u.pass === pw,
-    );
-    if (match) {
-      sessionStorage.setItem(LS_AUTH, '1');
-      sessionStorage.setItem(LS_PW, match.pass);
+  const submit = async () => {
+    if (busy) return;
+    setBusy(true);
+    const ok = await loginAdmin(user, pw);
+    setBusy(false);
+    if (ok) {
       onLogin();
     } else {
       setErr(true);
@@ -96,9 +84,10 @@ function LoginScreen({ onLogin }: { onLogin: () => void }) {
         {err && <p className="text-red-500 text-xs font-semibold mb-3">שם משתמש או סיסמה שגויים, נסה שוב</p>}
         <button
           onClick={submit}
-          className="w-full bg-orange hover:bg-deep-orange text-white font-black py-3.5 rounded-xl transition-colors shadow-lg shadow-orange/25"
+          disabled={busy}
+          className="w-full bg-orange hover:bg-deep-orange disabled:opacity-60 text-white font-black py-3.5 rounded-xl transition-colors shadow-lg shadow-orange/25"
         >
-          כניסה
+          {busy ? 'נכנס...' : 'כניסה'}
         </button>
         <a href="/" className="mt-4 flex items-center justify-center gap-1 text-soft text-sm hover:text-orange transition-colors">
           <ArrowRight className="w-4 h-4" />
@@ -122,7 +111,6 @@ function ProductForm({
   const [stars, setStars] = useState(initial?.stars ?? 5);
   const [preview, setPreview] = useState<string | null>(initial?.mediaData || null);
   const [uploading, setUploading] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
   const cloudRef = useRef<HTMLInputElement>(null);
 
   // Upload an image/video to Cloudflare R2 and store the same-origin URL.
@@ -136,7 +124,7 @@ function ProductForm({
     try {
       const res = await fetch('/api/upload', {
         method: 'POST',
-        headers: { 'content-type': file.type || 'application/octet-stream', 'x-admin-password': authPass() },
+        headers: adminHeaders({ 'content-type': file.type || 'application/octet-stream' }),
         body: file,
       });
       if (!res.ok) throw new Error('שגיאה ' + res.status);
@@ -153,32 +141,11 @@ function ProductForm({
 
   const field = (k: keyof typeof form, v: string) => setForm(f => ({ ...f, [k]: v }));
 
-  const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.type.startsWith('video')) {
-      alert('לא ניתן להעלות קובץ וידאו ישירות (כבד מדי לאחסון).\nהעלה את הסרטון לשירות אחסון והדבק את הקישור בשדה "🔗 קישור לתמונה/וידאו".');
-      if (fileRef.current) fileRef.current.value = '';
-      return;
-    }
-    // Images only, capped so they fit in local storage
-    if (file.size > 2 * 1024 * 1024) {
-      alert('התמונה גדולה מ-2MB. בחר תמונה קטנה יותר או הדבק קישור (URL) לתמונה.');
-      if (fileRef.current) fileRef.current.value = '';
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = ev => {
-      const data = ev.target?.result as string;
-      setForm(f => ({ ...f, mediaData: data, mediaType: 'image' }));
-      setPreview(data);
-    };
-    reader.readAsDataURL(file);
-  };
-
   const submit = () => {
     if (!form.name.trim()) { alert('נא להכניס שם מוצר'); return; }
     if (!form.link.trim()) { alert('נא להכניס לינק אפיליאציה'); return; }
+    if (!String(form.price || '').trim()) { alert('נא להכניס מחיר'); return; }
+    if (!form.mediaData) { alert('נא להעלות תמונה או סרטון למוצר'); return; }
     const cat2 = form.cat2 && form.cat2 !== form.cat ? form.cat2 : undefined;
     onSave({ ...form, cat2, stars, ...(initial ? { id: initial.id } : {}) });
   };
@@ -255,7 +222,7 @@ function ProductForm({
 
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <label className="text-xs font-black text-soft mb-1.5 block">מחיר (₪)</label>
+          <label className="text-xs font-black text-soft mb-1.5 block">מחיר (₪) *</label>
           <input
             value={form.price || ''}
             onChange={e => field('price', e.target.value)}
@@ -314,10 +281,8 @@ function ProductForm({
         <p className="text-[11px] text-gray-400 mb-3">הדרך הכי טובה לווידאו — הקובץ נשמר בענן שלך ומוצג ישירות באתר. עד 100MB.</p>
 
         <div
-          onClick={() => fileRef.current?.click()}
-          className="border-2 border-dashed border-border rounded-xl p-4 text-center cursor-pointer hover:border-orange transition-colors"
+          className="border-2 border-dashed border-border rounded-xl p-4 text-center"
         >
-          <input ref={fileRef} type="file" accept="image/*,video/*" onChange={handleFile} className="hidden" />
           {preview ? (
             <div className="relative">
               {form.mediaType === 'video'
@@ -335,8 +300,8 @@ function ProductForm({
           ) : (
             <div className="text-soft">
               <div className="text-3xl mb-1">📷</div>
-              <div className="text-sm font-semibold">לחץ להעלאת תמונה או סרטון</div>
-              <div className="text-xs text-gray-400 mt-1">עד 15MB (מומלץ לתמונות בלבד)</div>
+              <div className="text-sm font-semibold">העלה קובץ לענן או הדבק קישור</div>
+              <div className="text-xs text-gray-400 mt-1">התמונה נשמרת בענן ולא בתוך הקטלוג</div>
             </div>
           )}
         </div>
@@ -431,7 +396,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   // Prefer the shared cross-device totals from the server; fall back to the
   // per-device local data if the server isn't reachable/configured.
   const loadAnalytics = async () => {
-    const server = await fetchServerAnalytics(authPass());
+    const server = await fetchServerAnalytics();
     if (server && Object.keys(server).length > 0) {
       setAnalytics(server);
       setAnalyticsSource('server');
@@ -450,7 +415,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   useEffect(() => {
     if (tab !== 'visits') return;
     let alive = true;
-    const load = async () => { const v = await fetchVisits(authPass()); if (alive) setVisits(v); };
+    const load = async () => { const v = await fetchVisits(); if (alive) setVisits(v); };
     load();
     const id = setInterval(load, 25_000);
     return () => { alive = false; clearInterval(id); };
@@ -489,8 +454,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     try { localStorage.setItem(key, value); } catch { /* cache only, ignore quota */ }
   };
   const pushToServer = async (next: { custom: Product[]; overrides: Record<string, Product>; hidden: string[]; coupons: CouponMap }) => {
-    const ok = await saveCatalog(authPass(), next);
-    if (!ok) alert('⚠️ השמירה בענן נכשלה. ודא חיבור לאינטרנט ושהגדרות השרת (KV + ADMIN_PASSWORD) הוגדרו ב-Cloudflare.');
+    const ok = await saveCatalog(next);
+    if (!ok) alert('⚠️ השמירה בענן נכשלה. ודא חיבור לאינטרנט ושהגדרות המנהל הוגדרו ב-Cloudflare.');
   };
   // Single atomic commit: update all slices, cache locally, and push the WHOLE
   // catalog to the server exactly once. Coupons default to current state unless
@@ -513,7 +478,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     const builtins = PRODUCTS
       .filter(p => !hidden.includes(p.id))
       .map(p => ({
-        ...(overrides[p.id] ?? p),
+        ...mergeProduct(p, overrides[p.id]),
         _source: 'builtin' as const,
         _modified: !!overrides[p.id],
       }));
@@ -682,6 +647,37 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
             אקסל
           </button>
         </div>
+
+        {tab === 'products' && catalogHasInlineMedia([...customProducts, ...Object.values(overrides)]) && (
+          <div className="bg-sky-50 border border-sky-200 rounded-2xl px-4 py-3 mb-4 flex items-center justify-between gap-3">
+            <span className="text-xs text-sky-800 font-semibold">יש תמונות שמורות בתוך הקטלוג. כדאי להעביר אותן לענן כדי שהאתר ייטען מהר יותר.</span>
+            <button
+              onClick={async () => {
+                const result = await migrateInlineMedia();
+                if (!result.ok) { alert(result.error || 'ההעברה נכשלה'); return; }
+                alert(result.alreadyClean ? 'כל התמונות כבר בענן' : `הועברו ${result.migrated || 0} תמונות לענן`);
+                const cat = await fetchCatalog();
+                if (cat) {
+                  setCustomProducts(cat.custom);
+                  setOverrides(cat.overrides);
+                  setHidden(cat.hidden);
+                  setCoupons(cat.coupons || {});
+                }
+              }}
+              className="text-xs bg-sky-600 text-white font-bold px-3 py-1.5 rounded-lg hover:bg-sky-700 transition-colors flex-shrink-0"
+            >
+              העבר לענן
+            </button>
+          </div>
+        )}
+
+        {tab === 'products' && allProducts.some(p => !String(p.price || '').trim()) && (
+          <div className="bg-rose-50 border border-rose-200 rounded-2xl px-4 py-3 mb-4">
+            <span className="text-xs text-rose-800 font-semibold">
+              {allProducts.filter(p => !String(p.price || '').trim()).length} מוצרים בלי מחיר. כדאי לערוך אותם ולהוסיף מחיר לפני שהם מוצגים באתר.
+            </span>
+          </div>
+        )}
 
         {/* Hidden products restore bar */}
         {tab === 'products' && hidden.length > 0 && (
@@ -866,7 +862,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                   onClick={async () => {
                     if (!confirm('לאפס את כל נתוני הסטטיסטיקה (לכל המשתמשים)?')) return;
                     resetAnalytics();
-                    await resetServerAnalytics(authPass());
+                    await resetServerAnalytics();
                     setAnalytics({});
                   }}
                   className="text-xs bg-gray-100 hover:bg-gray-200 text-soft font-bold px-3 py-2 rounded-lg transition-colors"
@@ -1113,11 +1109,11 @@ function AdminPageInner() {
   const [authed, setAuthed] = useState<boolean | null>(null);
 
   useEffect(() => {
-    setAuthed(!!sessionStorage.getItem(LS_AUTH));
+    setAuthed(!!getAdminToken());
   }, []);
 
-  const logout = () => {
-    sessionStorage.removeItem(LS_AUTH);
+  const logout = async () => {
+    await logoutAdmin();
     setAuthed(false);
   };
 
