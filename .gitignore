@@ -4,5 +4,6 @@
 .DS_Store
 *.pem
 .env*.local
+.dev.vars
 .vercel
 npm-debug.log*

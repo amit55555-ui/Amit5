@@ -1,0 +1,7 @@
+# Copy to .dev.vars for local Wrangler. Never commit real passwords.
+# Cloudflare Pages → Settings → Environment variables needs the same keys.
+
+ADMIN_USERS=[{"user":"amit","pass":"change-me"},{"user":"Shani","pass":"change-me"}]
+# Optional shared fallback:
+# ADMIN_PASSWORD=
+# ADMIN_USER=admin

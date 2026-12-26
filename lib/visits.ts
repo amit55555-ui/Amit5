@@ -63,10 +63,11 @@ export interface VisitStats {
   series: { date: string; count: number }[];
 }
 
-// Admin-only: fetch aggregated traffic stats (gated by the admin password).
-export async function fetchVisits(password: string): Promise<VisitStats | null> {
+// Admin-only: fetch aggregated traffic stats (gated by the admin session).
+export async function fetchVisits(): Promise<VisitStats | null> {
   try {
-    const res = await fetch(`/api/visits?password=${encodeURIComponent(password)}`, { cache: 'no-store' });
+    const { adminHeaders } = await import('@/lib/adminSession');
+    const res = await fetch('/api/visits', { cache: 'no-store', headers: adminHeaders() });
     if (!res.ok) return null;
     return await res.json();
   } catch {

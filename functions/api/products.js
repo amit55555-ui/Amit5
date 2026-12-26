@@ -1,14 +1,13 @@
 // Cloudflare Pages Function — shared product catalog stored in KV.
-// Binding required (Pages → Settings → Functions → KV namespace bindings):
-//   Variable name: PRODUCTS_KV  →  namespace: shuk-products
-// Env var required (Pages → Settings → Environment variables):
-//   ADMIN_PASSWORD = amit2389@
+// Binding required: PRODUCTS_KV
+// Admin writes require a session token from /api/admin/login
+// or a password configured in ADMIN_USERS / ADMIN_PASSWORD.
+
+import { authorize } from '../_lib/auth.js';
+import { catalogHasInlineMedia, migrateCatalogMedia } from '../_lib/media.js';
 
 const KEY = 'catalog';
-const EMPTY = { custom: [], overrides: {}, hidden: [] };
-// Write password. Uses the ADMIN_PASSWORD env var if set, otherwise this built-in value
-// (same as the admin panel password). Keeps setup simple — no env var required.
-const DEFAULT_PASSWORD = 'amit2389@';
+const EMPTY = { custom: [], overrides: {}, hidden: [], coupons: {} };
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
@@ -16,7 +15,16 @@ const json = (data, status = 200) =>
     headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
   });
 
-// GET /api/products → { custom, overrides, hidden }
+function cleanCatalog(data) {
+  return {
+    custom: Array.isArray(data.custom) ? data.custom : [],
+    overrides: data.overrides && typeof data.overrides === 'object' ? data.overrides : {},
+    hidden: Array.isArray(data.hidden) ? data.hidden : [],
+    coupons: data.coupons && typeof data.coupons === 'object' && !Array.isArray(data.coupons) ? data.coupons : {},
+  };
+}
+
+// GET /api/products → { custom, overrides, hidden, coupons }
 export async function onRequestGet({ env }) {
   if (!env.PRODUCTS_KV) return json(EMPTY);
   try {
@@ -27,7 +35,7 @@ export async function onRequestGet({ env }) {
   }
 }
 
-// POST /api/products  body: { password, data: { custom, overrides, hidden } }
+// POST /api/products  body: { data: { custom, overrides, hidden, coupons } }
 export async function onRequestPost({ request, env }) {
   if (!env.PRODUCTS_KV) return json({ error: 'KV not configured' }, 500);
   let body;
@@ -36,17 +44,15 @@ export async function onRequestPost({ request, env }) {
   } catch {
     return json({ error: 'bad json' }, 400);
   }
-  const valid = [env.ADMIN_PASSWORD, DEFAULT_PASSWORD, 'Shanithequeen5@'].filter(Boolean);
-  if (!valid.includes(body.password)) {
+  if (!(await authorize(request, env, body.password))) {
     return json({ error: 'unauthorized' }, 401);
   }
-  const data = body.data || {};
-  const clean = {
-    custom: Array.isArray(data.custom) ? data.custom : [],
-    overrides: data.overrides && typeof data.overrides === 'object' ? data.overrides : {},
-    hidden: Array.isArray(data.hidden) ? data.hidden : [],
-    coupons: data.coupons && typeof data.coupons === 'object' && !Array.isArray(data.coupons) ? data.coupons : {},
-  };
+
+  let clean = cleanCatalog(body.data || {});
+  if (env.MEDIA_BUCKET && catalogHasInlineMedia(clean)) {
+    const migrated = await migrateCatalogMedia(env.MEDIA_BUCKET, clean);
+    clean = migrated.catalog;
+  }
   await env.PRODUCTS_KV.put(KEY, JSON.stringify(clean));
   return json({ ok: true });
 }
