@@ -12,6 +12,7 @@ import { isVideoUrl, isYouTube, youTubeEmbed } from '@/lib/media';
 import { fetchCatalog, saveCatalog } from '@/lib/catalog';
 import { runCacheMigration } from '@/lib/cacheReset';
 import { mergeProduct, catalogHasInlineMedia } from '@/lib/mergeProduct';
+import { hasPrice, isHttpUrl } from '@/lib/productGuards';
 import { getAdminToken, loginAdmin, logoutAdmin, migrateInlineMedia, adminHeaders } from '@/lib/adminSession';
 
 const LS_CUSTOM    = 'shuk_custom_products';
@@ -144,6 +145,7 @@ function ProductForm({
   const submit = () => {
     if (!form.name.trim()) { alert('נא להכניס שם מוצר'); return; }
     if (!form.link.trim()) { alert('נא להכניס לינק אפיליאציה'); return; }
+    if (!isHttpUrl(form.link)) { alert('הלינק חייב להיות כתובת http או https תקינה'); return; }
     if (!String(form.price || '').trim()) { alert('נא להכניס מחיר'); return; }
     if (!form.mediaData) { alert('נא להעלות תמונה או סרטון למוצר'); return; }
     const cat2 = form.cat2 && form.cat2 !== form.cat ? form.cat2 : undefined;
@@ -482,7 +484,9 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         _source: 'builtin' as const,
         _modified: !!overrides[p.id],
       }));
-    const customs = customProducts.map(p => ({ ...p, _source: 'custom' as const, _modified: false }));
+    const customs = customProducts
+      .filter(p => !hidden.includes(p.id))
+      .map(p => ({ ...p, _source: 'custom' as const, _modified: false }));
     return [...builtins, ...customs];
   }, [overrides, hidden, customProducts]);
 
@@ -538,7 +542,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const handleDelete = (p: Product & { _source: 'builtin' | 'custom' }) => {
     if (!confirm('למחוק את המוצר? ניתן לשחזר בכל עת.')) return;
     if (p._source === 'custom') {
-      commit({ custom: customProducts.filter(c => c.id !== p.id), overrides, hidden });
+      commit({ custom: customProducts, overrides, hidden: hidden.includes(p.id) ? hidden : [...hidden, p.id] });
     } else {
       // Hide the built-in and drop any override — in a single commit
       const newOv = { ...overrides };
@@ -551,6 +555,10 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     const newOv = { ...overrides };
     delete newOv[id];
     commit({ custom: customProducts, overrides: newOv, hidden: hidden.filter(h => h !== id) });
+  };
+
+  const handleUnhide = (id: string) => {
+    commit({ custom: customProducts, overrides, hidden: hidden.filter(h => h !== id) });
   };
 
   const handleResetOverride = (id: string) => {
@@ -671,10 +679,18 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
           </div>
         )}
 
-        {tab === 'products' && allProducts.some(p => !String(p.price || '').trim()) && (
+        {tab === 'products' && allProducts.some(p => !hasPrice(p)) && (
           <div className="bg-rose-50 border border-rose-200 rounded-2xl px-4 py-3 mb-4">
             <span className="text-xs text-rose-800 font-semibold">
-              {allProducts.filter(p => !String(p.price || '').trim()).length} מוצרים בלי מחיר. כדאי לערוך אותם ולהוסיף מחיר לפני שהם מוצגים באתר.
+              {allProducts.filter(p => !hasPrice(p)).length} מוצרים בלי מחיר. כדאי לערוך אותם ולהוסיף מחיר לפני שהם מוצגים באתר.
+            </span>
+          </div>
+        )}
+
+        {tab === 'products' && allProducts.some(p => !isHttpUrl(p.link)) && (
+          <div className="bg-rose-50 border border-rose-200 rounded-2xl px-4 py-3 mb-4">
+            <span className="text-xs text-rose-800 font-semibold">
+              {allProducts.filter(p => !isHttpUrl(p.link)).length} מוצרים עם לינק לא תקין. הם לא יוצגו באתר עד שהלינק יתוקן.
             </span>
           </div>
         )}
@@ -992,6 +1008,12 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                         )}
                         {product._modified && (
                           <span className="text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full font-bold flex-shrink-0">ערוך</span>
+                        )}
+                        {!hasPrice(product) && (
+                          <span className="text-[10px] bg-rose-100 text-rose-700 px-1.5 py-0.5 rounded-full font-bold flex-shrink-0">חסר מחיר</span>
+                        )}
+                        {!isHttpUrl(product.link) && (
+                          <span className="text-[10px] bg-rose-100 text-rose-700 px-1.5 py-0.5 rounded-full font-bold flex-shrink-0">לינק שבור</span>
                         )}
                       </div>
                       <div className="text-xs text-soft">

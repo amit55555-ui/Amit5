@@ -7,6 +7,7 @@ import { CAT_EMOJI, CAT_LABELS, couponLineFor, type Product, type CouponMap } fr
 import { shareProduct, shareList } from '@/lib/share';
 import { trackClick, trackShare } from '@/lib/analytics';
 import { mergeProduct } from '@/lib/mergeProduct';
+import { isStorefrontReady } from '@/lib/productGuards';
 
 interface Props {
   open: boolean;
@@ -14,14 +15,15 @@ interface Props {
   likedIds: string[];
   customProducts: Product[];
   overrides?: Record<string, Product>;
+  hidden?: string[];
   coupons?: CouponMap;
 }
 
-export default function LikedDrawer({ open, onClose, likedIds, customProducts, overrides = {}, coupons }: Props) {
+export default function LikedDrawer({ open, onClose, likedIds, customProducts, overrides = {}, hidden = [], coupons }: Props) {
   const allProducts = [
-    ...PRODUCTS.map(p => mergeProduct(p, overrides[p.id])),
-    ...customProducts,
-  ];
+    ...PRODUCTS.filter(p => !hidden.includes(p.id)).map(p => mergeProduct(p, overrides[p.id])),
+    ...customProducts.filter(p => !hidden.includes(p.id)),
+  ].filter(isStorefrontReady);
   const liked = likedIds
     .map(id => allProducts.find(p => p.id === id))
     .filter(Boolean) as Product[];
