@@ -111,7 +111,38 @@ function ProductForm({
   const [stars, setStars] = useState(initial?.stars ?? 5);
   const [preview, setPreview] = useState<string | null>(initial?.mediaData || null);
   const [uploading, setUploading] = useState(false);
+  const [fetching, setFetching] = useState(false);
+  const [fetchMsg, setFetchMsg] = useState('');
   const cloudRef = useRef<HTMLInputElement>(null);
+
+  // Best-effort: pull name / image / price from the affiliate link (via a
+  // Cloudflare function that can reach AliExpress). Fills the form; user edits.
+  const fetchByLink = async () => {
+    const url = (form.link || '').trim();
+    if (!url) { setFetchMsg('הדבק קודם לינק'); return; }
+    setFetching(true); setFetchMsg('');
+    try {
+      const res = await fetch('/api/fetch-product', {
+        method: 'POST',
+        headers: adminHeaders({ 'content-type': 'application/json' }),
+        body: JSON.stringify({ url }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) { setFetchMsg('לא הצלחתי לשלוף — מלא ידנית 🙏'); return; }
+      setForm(f => ({
+        ...f,
+        name: data.name || f.name,
+        ...(data.price ? { price: String(data.price) } : {}),
+        ...(data.image ? { mediaData: data.image, mediaType: 'image' as const } : {}),
+      }));
+      if (data.image) setPreview(data.image);
+      setFetchMsg(data.image ? '✅ נשלף! בדוק ותקן אם צריך' : '✅ נשלף שם (בלי תמונה) — העלה תמונה ידנית');
+    } catch {
+      setFetchMsg('שגיאה בשליפה — מלא ידנית');
+    } finally {
+      setFetching(false);
+    }
+  };
 
   // Upload an image/video to Cloudflare R2 and store the same-origin URL.
   const handleCloudUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -170,14 +201,26 @@ function ProductForm({
 
       <div>
         <label className="text-xs font-black text-soft mb-1.5 block">🔗 לינק למוצר (אפיליאציה) *</label>
-        <input
-          value={form.link}
-          onChange={e => field('link', e.target.value)}
-          className="w-full border-2 border-orange/40 bg-orange-50/40 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-orange"
-          placeholder="https://s.click.aliexpress.com/e/..."
-          dir="ltr"
-        />
-        <p className="text-[11px] text-soft mt-1">לכאן ייכנס המשתמש כשילחץ "קנה" / יחליק ימינה על המוצר</p>
+        <div className="flex gap-2">
+          <input
+            value={form.link}
+            onChange={e => field('link', e.target.value)}
+            className="flex-1 border-2 border-orange/40 bg-orange-50/40 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-orange"
+            placeholder="https://s.click.aliexpress.com/e/..."
+            dir="ltr"
+          />
+          <button
+            type="button"
+            onClick={fetchByLink}
+            disabled={fetching}
+            className="flex-shrink-0 bg-dark hover:bg-black disabled:opacity-60 text-white font-black px-4 rounded-xl text-sm transition-colors whitespace-nowrap"
+          >
+            {fetching ? '⏳ שולף...' : '✨ שלוף פרטים'}
+          </button>
+        </div>
+        {fetchMsg
+          ? <p className="text-[11px] font-bold mt-1 text-deep-orange">{fetchMsg}</p>
+          : <p className="text-[11px] text-soft mt-1">הדבק לינק ולחץ "שלוף פרטים" — נמשוך שם, תמונה ומחיר אוטומטית (מאמץ-מיטבי).</p>}
       </div>
 
       <div className="grid grid-cols-2 gap-3">
