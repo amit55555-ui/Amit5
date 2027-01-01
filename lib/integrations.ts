@@ -16,7 +16,7 @@ export const FB_PIXEL_ID = '1206345525661934';
 
 // Telegram deals channel/group popup.
 export const TELEGRAM = {
-  url: '',                       // e.g. "https://t.me/metzion_deals"
+  url: 'https://t.me/metziondeals',                       // e.g. "https://t.me/metzion_deals"
   name: 'מבצעים חמים של מציאון', // heading shown in the popup
   desc: 'הצטרפו לערוץ הטלגרם וקבלו קודי קופון ומבצעים בלעדיים לפני כולם 🔥',
 };
