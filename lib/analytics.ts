@@ -1,6 +1,8 @@
 // Simple localStorage-based analytics for product engagement.
 // Tracks views (card shown), likes (swipe right/up), and clicks (affiliate link opened).
 
+import { trackBuyEvent } from '@/lib/integrations';
+
 export interface ProductStat {
   views: number;
   likes: number;
@@ -107,7 +109,7 @@ export async function fetchServerAnalytics(): Promise<AnalyticsMap | null> {
 
 export const trackView  = (id: string) => bump(id, 'views');
 export const trackLike  = (id: string) => bump(id, 'likes');
-export const trackClick = (id: string) => bump(id, 'clicks');
+export const trackClick = (id: string) => { bump(id, 'clicks'); trackBuyEvent(id); };
 export const trackShare = (id: string) => bump(id, 'shares');
 
 export function getAnalytics(): AnalyticsMap {

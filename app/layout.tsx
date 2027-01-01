@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { Heebo } from 'next/font/google';
 import './globals.css';
+import SiteScripts from '@/components/SiteScripts';
+import TelegramPopup from '@/components/TelegramPopup';
 
 const heebo = Heebo({
   subsets: ['hebrew', 'latin'],
@@ -68,7 +70,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }}
         />
       </head>
-      <body className="font-heebo bg-cream">{children}</body>
+      <body className="font-heebo bg-cream">
+        <SiteScripts />
+        {children}
+        <TelegramPopup />
+      </body>
     </html>
   );
 }
