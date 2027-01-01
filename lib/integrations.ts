@@ -8,11 +8,11 @@ export const GTM_ID = 'GTM-NG5LPHS3';
 
 // Google Analytics 4 — your Measurement ID, looks like "G-XXXXXXXXXX".
 // Leave empty if you run GA4 through GTM above (avoids double-counting).
-export const GA_ID = '';
+export const GA_ID = 'G-LQLPZWGPS5';
 
 // Facebook (Meta) Pixel — your numeric Pixel ID, e.g. "123456789012345".
 // Leave empty if you add the Pixel through GTM instead.
-export const FB_PIXEL_ID = '';
+export const FB_PIXEL_ID = '1206345525661934';
 
 // Telegram deals channel/group popup.
 export const TELEGRAM = {
