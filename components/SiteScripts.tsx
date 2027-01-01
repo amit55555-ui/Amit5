@@ -1,14 +1,26 @@
 'use client';
 
 import Script from 'next/script';
-import { GA_ID, FB_PIXEL_ID } from '@/lib/integrations';
+import { GA_ID, FB_PIXEL_ID, GTM_ID } from '@/lib/integrations';
 
-// Loads Google Analytics 4 and the Meta (Facebook) Pixel — each only when its ID
-// is configured in lib/integrations.ts. Both set cookies and track every visitor
-// (page views) automatically; custom conversion events are fired via trackBuyEvent.
+// Loads Google Tag Manager, Google Analytics 4 and the Meta (Facebook) Pixel —
+// each only when its ID is configured in lib/integrations.ts. They set cookies
+// and track every visitor; GTM lets you manage GA4/Pixel from its web UI.
 export default function SiteScripts() {
   return (
     <>
+      {GTM_ID && (
+        <Script id="gtm-init" strategy="afterInteractive">
+          {`
+            (function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+            new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+            j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;
+            j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;
+            f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${GTM_ID}');
+          `}
+        </Script>
+      )}
+
       {GA_ID && (
         <>
           <Script

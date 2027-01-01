@@ -3,6 +3,7 @@ import { Heebo } from 'next/font/google';
 import './globals.css';
 import SiteScripts from '@/components/SiteScripts';
 import TelegramPopup from '@/components/TelegramPopup';
+import { GTM_ID } from '@/lib/integrations';
 
 const heebo = Heebo({
   subsets: ['hebrew', 'latin'],
@@ -71,6 +72,16 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body className="font-heebo bg-cream">
+        {GTM_ID && (
+          <noscript>
+            {/* eslint-disable-next-line @next/next/no-sync-scripts */}
+            <iframe
+              src={`https://www.googletagmanager.com/ns.html?id=${GTM_ID}`}
+              height="0" width="0" style={{ display: 'none', visibility: 'hidden' }}
+              title="gtm"
+            />
+          </noscript>
+        )}
         <SiteScripts />
         {children}
         <TelegramPopup />
