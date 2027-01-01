@@ -966,6 +966,20 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         {tab === 'products' && <>
           {view === 'list' && (
             <motion.div key="list" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }}>
+              <button
+                onClick={async () => {
+                  if (!confirm('לפרסם מוצר רנדומלי לערוץ הטלגרם עכשיו?')) return;
+                  try {
+                    const res = await fetch('/api/telegram-post', { method: 'POST', headers: adminHeaders() });
+                    const d = await res.json();
+                    if (res.ok && d.ok) alert('✅ פורסם לטלגרם: ' + d.posted);
+                    else alert('❌ לא פורסם: ' + (d.error || res.status) + (d.detail ? ' — ' + d.detail : '') + '\n\nודא ב-Cloudflare שהגדרת TELEGRAM_BOT_TOKEN ו-TELEGRAM_CHANNEL, ושהבוט הוא מנהל בערוץ.');
+                  } catch { alert('שגיאת רשת'); }
+                }}
+                className="w-full mb-3 bg-[#229ED9] hover:bg-[#1b87ba] text-white font-black py-2.5 rounded-xl transition-colors flex items-center justify-center gap-2 text-sm"
+              >
+                ✈️ פרסם מוצר לטלגרם עכשיו
+              </button>
               {/* Filters row */}
               <div className="flex gap-2 mb-3">
                 <div className="relative flex-1">
