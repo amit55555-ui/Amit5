@@ -5,6 +5,7 @@ import { Download, Upload, FileSpreadsheet, CheckCircle, AlertCircle, X } from '
 import * as XLSX from 'xlsx';
 import { CAT_LABELS, CAT_EMOJI, type Product, type Category, type Badge } from '@/types';
 import { PRODUCTS } from '@/data/products';
+import { mergeProduct } from '@/lib/mergeProduct';
 
 const CATS = Object.keys(CAT_LABELS) as Category[];
 
@@ -76,7 +77,7 @@ export default function ExcelIO({ customProducts, overrides, onImport }: Props) 
   /* ── EXPORT ── */
   const handleExport = () => {
     const allProducts: Product[] = [
-      ...PRODUCTS.map(p => overrides[p.id] ?? p),
+      ...PRODUCTS.map(p => mergeProduct(p, overrides[p.id])),
       ...customProducts,
     ];
 

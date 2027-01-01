@@ -15,6 +15,7 @@ import { fetchCatalog } from '@/lib/catalog';
 import { runCacheMigration } from '@/lib/cacheReset';
 import { startVisitTracking } from '@/lib/visits';
 import { mergeProduct } from '@/lib/mergeProduct';
+import { isStorefrontReady } from '@/lib/productGuards';
 
 const CATS = Object.keys(CAT_LABELS) as Category[];
 
@@ -137,12 +138,15 @@ export default function HomePage() {
     })();
   }, []);
 
-  // Merge: built-ins (minus hidden, with overrides) + custom
+  // Merge: built-ins (minus hidden, with overrides) + custom.
+  // Hidden IDs apply to custom products too, and products without a real URL
+  // stay off the storefront so a swipe cannot open a broken buy link.
   const allProducts = useMemo<Product[]>(() => {
     const builtins = PRODUCTS
       .filter(p => !hidden.includes(p.id))
       .map(p => mergeProduct(p, overrides[p.id]));
-    return [...builtins, ...customProds];
+    const customs = customProds.filter(p => !hidden.includes(p.id));
+    return [...builtins, ...customs].filter(isStorefrontReady);
   }, [overrides, hidden, customProds]);
 
   const visibleCats = useMemo(() => {
@@ -420,6 +424,7 @@ export default function HomePage() {
         likedIds={liked}
         customProducts={customProds}
         overrides={overrides}
+        hidden={hidden}
         coupons={coupons}
       />
     </div>
